@@ -15,9 +15,9 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/icon.svg'],
       manifest: {
-        name: 'Musik-ku',
-        short_name: 'Musik-ku',
-        description: 'Pemutar musik dari file lokal di perangkatmu.',
+	name: 'Sona',
+	short_name: 'Sona',
+	description: 'Every Song, Your Story.',
         lang: 'id',
         display: 'standalone',
         orientation: 'portrait',
