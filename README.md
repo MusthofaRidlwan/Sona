@@ -36,6 +36,20 @@ Tes memakai Vitest + jsdom. Logika store dan hook audio diuji dengan database in
 
 Service worker memakai mode `prompt`: versi baru diunduh di latar belakang, lalu muncul banner **Perbarui sekarang**. Aplikasi baru dimuat ulang hanya setelah kamu menekan tombol itu, jadi musik tidak terputus tiba-tiba.
 
+## Database (IndexedDB `musik-ku`, versi 2)
+
+| Store | Isi |
+|---|---|
+| `tracks` | Lagu: metadata, Blob audio, artwork (struktur V1, tidak berubah) |
+| `favorites` | `{ trackId, addedAt }`, hanya rujukan ke `tracks` |
+| `playlists` | `{ id, name, description, trackIds[], ... }`, urutan lagu = urutan `trackIds` |
+| `queue` | Satu record `main`: `{ trackIds[], index }`, independen dari urutan Library |
+| `settings` | Pasangan `key`/`value`: `theme`, `accentColor`, `playback` |
+
+Migrasi (`migrate()` di `src/lib/db.ts`) hanya **menambah** store/index dan idempoten. Nama database `musik-ku` tidak boleh diganti, karena nama itu memegang library pengguna. Upgrade berjalan dalam satu transaksi: jika gagal, database tetap di versi lama dengan datanya utuh.
+
+Data layer: `favorites.ts`, `playlists.ts`, `queue.ts` (+ `queueModel.ts` untuk logika murni), `settings.ts`. `persistence.ts` menyambungkan shuffle/repeat dan pembersihan antrean ke state yang sudah ada.
+
 ## Struktur
 
 ```

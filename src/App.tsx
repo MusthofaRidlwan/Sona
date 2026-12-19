@@ -6,6 +6,7 @@ import { NowPlaying } from './components/NowPlaying'
 import { AddSongs } from './components/AddSongs'
 import { Notices } from './components/Notices'
 import { refreshStorage } from './lib/appStatus'
+import { initPersistence } from './lib/persistence'
 
 export default function App() {
   const load = usePlayer((s) => s.load)
@@ -16,6 +17,7 @@ export default function App() {
     load()
     // Minta storage persisten, lalu baca hasil sebenarnya (browser boleh menolak) dan pemakaian storage.
     void refreshStorage(true)
+    void initPersistence()
   }, [load])
 
   return (
