@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePlayer } from './store'
 import { describeMediaError } from './audioErrors'
+import { setPlaybackPosition } from './playbackClock'
 
 /**
  * Menghubungkan state player dengan elemen <audio>,
@@ -14,7 +15,11 @@ export function useAudio() {
   const currentId = usePlayer((s) => s.currentId)
   const playing = usePlayer((s) => s.playing)
   const repeat = usePlayer((s) => s.repeat)
-  const { setPlaying, next, prev, playbackError, markPlayable } = usePlayer.getState()
+  const restartCount = usePlayer((s) => s.restartCount)
+  const { setPlaying, next, prev, playbackError, markPlayable, trackEnded } = usePlayer.getState()
+  /** true setelah 'ended' untuk lagu yang dimuat saat ini sudah diproses (mencegah Next ganda). */
+  const endedHandled = useRef(false)
+  const lastRestart = useRef(restartCount)
   const current = tracks.find((t) => t.id === currentId) ?? null
   const hasCurrent = current !== null
 
@@ -40,6 +45,8 @@ export function useAudio() {
     if (!audio || !current) return
     const audioUrl = URL.createObjectURL(current.file)
     const coverUrl = current.cover ? URL.createObjectURL(current.cover) : undefined
+    endedHandled.current = false
+    setPlaybackPosition(0)
     audio.src = audioUrl
     if (usePlayer.getState().playing) startPlayback(audio)
 
@@ -69,8 +76,22 @@ export function useAudio() {
       audio.load()
     }
     setTime((t) => (t.current === 0 && t.duration === 0 ? t : { current: 0, duration: 0 }))
+    setPlaybackPosition(0)
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
   }, [hasCurrent])
+
+  // Lagu aktif harus diulang dari awal (Previous setelah >3 dtk, Repeat One, antrean satu lagu).
+  useEffect(() => {
+    if (lastRestart.current === restartCount) return
+    lastRestart.current = restartCount
+    const audio = audioRef.current
+    if (!audio || !current) return
+    endedHandled.current = false
+    audio.currentTime = 0
+    setTime((t) => ({ ...t, current: 0 }))
+    if (usePlayer.getState().playing) startPlayback(audio)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restartCount])
 
   // Sinkronkan play/pause.
   useEffect(() => {
@@ -110,10 +131,23 @@ export function useAudio() {
     ref: audioRef,
     onTimeUpdate: () => {
       const a = audioRef.current
-      if (a) setTime({ current: a.currentTime, duration: a.duration || 0 })
+      if (!a) return
+      setPlaybackPosition(a.currentTime)
+      setTime({ current: a.currentTime, duration: a.duration || 0 })
     },
-    onEnded: () => next(true),
-    onPlay: () => setPlaying(true),
+    onEnded: () => {
+      const a = audioRef.current
+      const id = usePlayer.getState().currentId
+      // Hanya akhir lagu yang NATURAL: elemen benar-benar 'ended' (bukan karena sumber diganti/dikosongkan)
+      // dan belum diproses untuk lagu yang dimuat ini.
+      if (!a || !a.ended || endedHandled.current || !id) return
+      endedHandled.current = true
+      trackEnded(id)
+    },
+    onPlay: () => {
+      endedHandled.current = false
+      setPlaying(true)
+    },
     onPlaying: () => markPlayable(),
     onPause: () => {
       // 'pause' juga muncul saat lagu selesai; abaikan supaya tidak berkedip.

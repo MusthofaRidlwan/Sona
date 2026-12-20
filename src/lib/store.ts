@@ -2,6 +2,10 @@ import { create } from 'zustand'
 import { deleteTrack, getAllTracks, type Track } from './db'
 import { importFiles, type ImportResult } from './importFiles'
 import { refreshStorage } from './appStatus'
+import { useQueue } from './queue'
+import { currentTrackId, type QueueState } from './queueModel'
+import { getPlaybackPosition, setPlaybackPosition } from './playbackClock'
+import { resolveNext, resolvePrev, type NextResolution, type PlaybackContext } from './playbackModel'
 
 export type RepeatMode = 'off' | 'all' | 'one'
 
@@ -20,12 +24,25 @@ interface PlayerState {
   notice: Notice | null
   /** Id lagu yang gagal diputar dalam rangkaian error saat ini (mencegah retry tanpa akhir). */
   failedIds: string[]
+  /** Riwayat putar (id), terakhir = lagu aktif. Dipakai Previous saat Shuffle aktif. */
+  history: string[]
+  /** Shuffle: id yang sudah diputar pada siklus acak ini. */
+  cycle: string[]
+  /** Naik 1 setiap lagu aktif harus diulang dari awal (Previous >3 dtk, Repeat One, antrean 1 lagu). */
+  restartCount: number
 
   load: () => Promise<void>
   add: (files: FileList | File[]) => Promise<void>
   remove: (id: string) => Promise<void>
+  /** Putar lagu dari library: antrean diganti dengan urutan library saat ini, mulai dari lagu ini. */
   play: (id: string) => void
+  /** Putar daftar lagu tertentu (mis. playlist atau library yang sudah diurutkan/difilter) sebagai antrean baru. */
+  playList: (ids: readonly string[], startId?: string) => void
+  /** Putar item antrean pada posisi tertentu tanpa mengubah antrean. */
+  playQueueItem: (position: number) => void
   setPlaying: (v: boolean) => void
+  /** Lagu selesai sendiri (natural end). Diabaikan jika id bukan lagu aktif. */
+  trackEnded: (id: string) => void
   next: (auto?: boolean) => void
   prev: () => void
   toggleShuffle: () => void
@@ -60,7 +77,85 @@ export function summarizeImport(r: ImportResult): Notice | null {
   return { kind: r.failed.length ? 'error' : 'warning', message: parts.join(' ') }
 }
 
-export const usePlayer = create<PlayerState>((set, get) => ({
+const HISTORY_LIMIT = 200
+
+// Perubahan antrean yang dilakukan player sendiri tidak boleh dianggap "perubahan dari luar" oleh sinkronisasi di bawah.
+let internalQueueChange = false
+function withInternalQueueChange<T>(fn: () => T): T {
+  internalQueueChange = true
+  try {
+    return fn()
+  } finally {
+    internalQueueChange = false
+  }
+}
+
+const queueSnapshot = (): QueueState => {
+  const q = useQueue.getState()
+  return { trackIds: q.trackIds, index: q.index }
+}
+
+const availableIds = (tracks: Track[], exclude: readonly string[] = []) => {
+  const ids = new Set(tracks.map((t) => t.id))
+  for (const id of exclude) ids.delete(id)
+  return ids
+}
+
+const pushHistory = (history: string[], id: string) =>
+  (history[history.length - 1] === id ? history : [...history, id]).slice(-HISTORY_LIMIT)
+
+export const usePlayer = create<PlayerState>((set, get) => {
+  const context = (): PlaybackContext => {
+    const s = get()
+    return { queue: queueSnapshot(), repeat: s.repeat, shuffle: s.shuffle, available: availableIds(s.tracks), cycle: s.cycle, history: s.history }
+  }
+
+  /** Pindah ke item antrean (menyelaraskan antrean, lagu aktif, riwayat, dan siklus acak sekaligus). */
+  const goTo = (index: number, opts: { newCycle?: boolean; historyLength?: number } = {}) => {
+    const id = useQueue.getState().trackIds[index]
+    if (id === undefined) return
+    withInternalQueueChange(() => useQueue.getState().selectIndex(index))
+    const s = get()
+    const history =
+      opts.historyLength != null ? s.history.slice(0, opts.historyLength) : pushHistory(s.history, id)
+    const cycle = opts.newCycle ? [id] : s.cycle.includes(id) ? s.cycle : [...s.cycle, id]
+    setPlaybackPosition(0)
+    set({
+      currentId: id,
+      playing: true,
+      history,
+      cycle,
+      restartCount: s.currentId === id ? s.restartCount + 1 : s.restartCount,
+    })
+  }
+
+  const restartCurrent = () => {
+    setPlaybackPosition(0)
+    set((s) => ({ playing: true, restartCount: s.restartCount + 1 }))
+  }
+
+  const applyNext = (r: NextResolution) => {
+    if (r.kind === 'go') return goTo(r.index, { newCycle: r.newCycle })
+    if (r.kind === 'replay') return restartCurrent()
+    if (r.reason === 'unavailable') {
+      set({ playing: false, notice: { kind: 'warning', message: 'Tidak ada lagu yang tersedia di antrean.' } })
+    } else {
+      set({ playing: false }) // antrean kosong, atau antrean habis (Repeat Off)
+    }
+  }
+
+  /** Belum ada lagu termuat tetapi antrean punya lagu aktif (mis. setelah hapus lagu): mulai dari situ. */
+  const startFromQueue = () => {
+    const q = queueSnapshot()
+    if (q.index == null) return false
+    const id = q.trackIds[q.index]
+    if (!id || !availableIds(get().tracks).has(id)) return false
+    goTo(q.index, { newCycle: true })
+    return true
+  }
+
+  return {
+
   tracks: [],
   currentId: null,
   playing: false,
@@ -69,6 +164,9 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   importing: null,
   notice: null,
   failedIds: [],
+  history: [],
+  cycle: [],
+  restartCount: 0,
 
   load: async () => {
     try {
@@ -109,9 +207,17 @@ export const usePlayer = create<PlayerState>((set, get) => ({
       set({ notice: { kind: 'error', message: `Lagu gagal dihapus: ${errorText(e)}` } })
     }
 
-    // Cek currentId setelah await: pengguna mungkin sudah berpindah lagu selama penghapusan berjalan.
-    // Efek di useAudio akan mem-pause elemen audio dan melepas sumbernya.
-    if (deleted && get().currentId === id) set({ currentId: null, playing: false })
+    if (deleted) {
+      // Cek currentId setelah await: pengguna mungkin sudah berpindah lagu selama penghapusan berjalan.
+      // Efek di useAudio akan mem-pause elemen audio dan melepas sumbernya. Lagu aktif yang dihapus
+      // menghentikan pemutaran (bukan loncat otomatis); antrean tetap utuh tanpa lagu itu.
+      if (get().currentId === id) {
+        setPlaybackPosition(0)
+        set({ currentId: null, playing: false })
+      }
+      set((s) => ({ history: s.history.filter((h) => h !== id), cycle: s.cycle.filter((c) => c !== id) }))
+      useQueue.getState().removeTrack(id)
+    }
 
     try {
       set({ tracks: await getAllTracks() })
@@ -120,72 +226,109 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     }
   },
 
-  play: (id) => set({ currentId: id, playing: true, failedIds: [], notice: null }),
+  play: (id) => {
+    const { tracks } = get()
+    if (!tracks.some((t) => t.id === id)) {
+      set({ notice: { kind: 'warning', message: 'Lagu ini sudah tidak tersedia.' } })
+      return
+    }
+    get().playList(
+      tracks.map((t) => t.id),
+      id,
+    )
+  },
+
+  playList: (ids, startId) => {
+    const available = availableIds(get().tracks)
+    const list = ids.filter((id) => available.has(id))
+    if (!list.length) {
+      set({ notice: { kind: 'warning', message: 'Tidak ada lagu yang bisa diputar.' } })
+      return
+    }
+    const start = startId != null && list.includes(startId) ? list.indexOf(startId) : 0
+    const id = list[start]
+    withInternalQueueChange(() => useQueue.getState().setQueue(list, start))
+    setPlaybackPosition(0)
+    set({ currentId: id, playing: true, failedIds: [], notice: null, history: [id], cycle: [id] })
+  },
+
+  playQueueItem: (position) => {
+    const q = useQueue.getState()
+    const id = q.trackIds[position]
+    if (id === undefined || !availableIds(get().tracks).has(id)) return
+    set({ failedIds: [], notice: null })
+    goTo(position)
+  },
+
   setPlaying: (playing) => set({ playing }),
 
+  trackEnded: (id) => {
+    if (get().currentId !== id) return // bukan lagu aktif (event basi): abaikan
+    get().next(true)
+  },
+
   next: (auto = false) => {
-    const { tracks, currentId, shuffle, repeat } = get()
-    if (!tracks.length) return
-    if (auto && repeat === 'one') return set({ playing: true }) // diputar ulang oleh elemen audio
-    const i = tracks.findIndex((t) => t.id === currentId)
-    if (shuffle && tracks.length > 1) {
-      let j = i
-      while (j === i) j = Math.floor(Math.random() * tracks.length)
-      return set({ currentId: tracks[j].id, playing: true })
-    }
-    const isLast = i === tracks.length - 1
-    if (isLast && auto && repeat === 'off') return set({ playing: false })
-    set({ currentId: tracks[(i + 1) % tracks.length].id, playing: true })
+    if (get().currentId == null && startFromQueue()) return
+    applyNext(resolveNext(context(), auto))
   },
 
   prev: () => {
-    const { tracks, currentId } = get()
-    if (!tracks.length) return
-    const i = tracks.findIndex((t) => t.id === currentId)
-    set({ currentId: tracks[(i - 1 + tracks.length) % tracks.length].id, playing: true })
+    const s = get()
+    if (s.currentId == null) {
+      startFromQueue()
+      return
+    }
+    const r = resolvePrev(context(), getPlaybackPosition())
+    if (r.kind === 'restart') return restartCurrent()
+    if (r.kind === 'go') return goTo(r.index, { historyLength: r.historyLength })
+    if (r.reason === 'unavailable') {
+      set({ playing: false, notice: { kind: 'warning', message: 'Tidak ada lagu yang tersedia di antrean.' } })
+    }
   },
 
-  toggleShuffle: () => set((s) => ({ shuffle: !s.shuffle })),
+  toggleShuffle: () =>
+    set((s) => {
+      const shuffle = !s.shuffle
+      // Antrean tidak disentuh. Mengaktifkan Shuffle memulai siklus acak baru dari lagu yang sedang diputar.
+      return { shuffle, cycle: shuffle && s.currentId ? [s.currentId] : [] }
+    }),
   cycleRepeat: () => set((s) => ({ repeat: s.repeat === 'off' ? 'all' : s.repeat === 'all' ? 'one' : 'off' })),
 
   /**
-   * Dipanggil saat lagu aktif gagal diputar. Lagu itu ditandai gagal, lalu pemutaran
-   * lanjut ke lagu lain yang belum gagal. Berhenti jika tidak ada lagi kandidat,
+   * Dipanggil saat lagu aktif gagal diputar. Lagu itu ditandai gagal, lalu pemutaran lanjut ke lagu
+   * berikutnya menurut antrean (dan Shuffle) yang belum gagal. Berhenti jika tidak ada kandidat,
    * jadi tidak mungkin ada retry tanpa akhir.
    */
   playbackError: (message) => {
-    const { tracks, currentId, failedIds, shuffle, repeat } = get()
-    const failed = new Set(failedIds)
-    if (currentId) failed.add(currentId)
+    const s = get()
+    const failed = new Set(s.failedIds)
+    if (s.currentId) failed.add(s.currentId)
+    const failedIds = [...failed]
     const stop = (extra = '') =>
-      set({ playing: false, failedIds: [...failed], notice: { kind: 'error', message: `${message}${extra}` } })
+      set({ playing: false, failedIds, notice: { kind: 'error', message: `${message}${extra}` } })
 
-    if (!currentId) return stop()
-    const candidates = tracks.filter((t) => !failed.has(t.id))
-    if (!candidates.length) return stop(tracks.length > 1 ? ' Tidak ada lagu lain yang bisa diputar.' : '')
-
-    let target: Track | undefined
-    if (shuffle) {
-      target = candidates[Math.floor(Math.random() * candidates.length)]
-    } else {
-      const i = tracks.findIndex((t) => t.id === currentId)
-      const steps = repeat === 'off' ? tracks.length - 1 - i : tracks.length
-      for (let k = 1; k <= steps; k++) {
-        const t = tracks[(i + k) % tracks.length]
-        if (!failed.has(t.id)) {
-          target = t
-          break
-        }
-      }
+    if (!s.currentId) return stop()
+    const q = queueSnapshot()
+    const r = resolveNext(
+      {
+        queue: q,
+        // Lagu yang gagal dikeluarkan dari `available`, jadi Repeat One tidak mungkin mengulangnya tanpa akhir.
+        repeat: s.repeat,
+        shuffle: s.shuffle,
+        available: availableIds(s.tracks, failedIds),
+        cycle: s.cycle,
+      },
+      true,
+    )
+    if (r.kind === 'go') {
+      const target = s.tracks.find((t) => t.id === q.trackIds[r.index])
+      set({ failedIds })
+      goTo(r.index, { newCycle: r.newCycle })
+      set({ notice: { kind: 'error', message: `${message} Lanjut ke "${target?.title ?? 'lagu berikutnya'}".` } })
+      return
     }
-    if (!target) return stop(' Sudah di akhir daftar.')
-
-    set({
-      currentId: target.id,
-      playing: true,
-      failedIds: [...failed],
-      notice: { kind: 'error', message: `${message} Lanjut ke "${target.title}".` },
-    })
+    if (r.kind === 'stop' && r.reason === 'end') return stop(' Sudah di akhir antrean.')
+    return stop(q.trackIds.length > 1 ? ' Tidak ada lagu lain yang bisa diputar.' : '')
   },
 
   /** Dipanggil saat audio benar-benar mulai berbunyi: rangkaian error dianggap selesai. */
@@ -194,4 +337,28 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   },
 
   dismissNotice: () => set({ notice: null }),
-}))
+  }
+})
+
+/**
+ * Sinkronisasi dari antrean ke player: jika antrean diubah dari luar (hapus/ganti/kosongkan) dan lagu aktifnya
+ * ikut berubah, lagu yang sedang dimuat mengikuti antrean. Perubahan antrean yang dibuat player sendiri
+ * dikecualikan (withInternalQueueChange). Saat belum ada lagu termuat tidak ada yang dilakukan.
+ */
+useQueue.subscribe((q) => {
+  if (internalQueueChange) return
+  const s = usePlayer.getState()
+  if (s.currentId == null) return
+  const queueCurrent = currentTrackId(q)
+  if (queueCurrent === s.currentId) return
+  setPlaybackPosition(0)
+  if (queueCurrent == null) {
+    usePlayer.setState({ currentId: null, playing: false })
+    return
+  }
+  usePlayer.setState({
+    currentId: queueCurrent,
+    history: pushHistory(s.history, queueCurrent),
+    cycle: s.cycle.includes(queueCurrent) ? s.cycle : [...s.cycle, queueCurrent],
+  })
+})
