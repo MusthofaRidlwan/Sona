@@ -60,8 +60,8 @@ let saving: Promise<void> = Promise.resolve()
 export const useQueue = create<QueueStore>((set, get) => {
   const snapshot = (): QueueState => ({ trackIds: get().trackIds, index: get().index })
   const apply = (q: QueueState) => {
-    const cur = snapshot()
-    if (q === cur) return
+    // Tidak ada perubahan (struktur data model dikembalikan apa adanya): jangan render ulang dan jangan tulis ke database.
+    if (q.trackIds === get().trackIds && q.index === get().index) return
     set({ trackIds: q.trackIds, index: q.index })
     saving = saving
       .then(() => saveQueue(q))
