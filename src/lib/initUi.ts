@@ -43,7 +43,7 @@ export async function initUi() {
       const prefs = await kvGet<{ audioBadge?: unknown; librarySort?: unknown }>(PREFS_KEY)
       if (!prefs) return
       useUi.setState({
-        audioBadge: typeof prefs.audioBadge === 'boolean' ? prefs.audioBadge : true,
+        audioBadge: typeof prefs.audioBadge === 'boolean' ? prefs.audioBadge : false,
         librarySort: isSortKey(prefs.librarySort) ? prefs.librarySort : 'recent',
       })
     })(),

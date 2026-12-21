@@ -69,7 +69,7 @@ export const useUi = create<UiState>((set) => ({
   librarySort: 'recent',
   libraryGroup: null,
 
-  audioBadge: true,
+  audioBadge: false,
   volume: 1,
   muted: false,
 
