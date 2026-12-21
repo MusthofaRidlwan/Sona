@@ -63,16 +63,16 @@ export function summarizeImport(r: ImportResult): Notice | null {
     const unsaved = r.failed.length + r.notProcessed
     return {
       kind: 'error',
-      message: `Penyimpanan penuh: ${added} lagu tersimpan, ${unsaved} belum tersimpan. Hapus beberapa lagu atau kosongkan ruang di perangkat, lalu coba lagi.`,
+      message: `Storage is full: ${added} saved, ${unsaved} not saved. Remove some tracks or free up device space, then try again.`,
     }
   }
   const parts: string[] = []
   if (r.failed.length) {
     const names = r.failed.slice(0, 3).map((f) => f.name).join(', ')
-    const more = r.failed.length > 3 ? `, dan ${r.failed.length - 3} lainnya` : ''
-    parts.push(`${added} lagu ditambahkan, ${r.failed.length} gagal disimpan: ${names}${more}. Coba tambahkan lagi.`)
+    const more = r.failed.length > 3 ? `, and ${r.failed.length - 3} more` : ''
+    parts.push(`${added} added, ${r.failed.length} couldn't be saved: ${names}${more}. Try adding them again.`)
   }
-  if (r.ignored) parts.push(`${r.ignored} file dilewati karena bukan file audio yang didukung.`)
+  if (r.ignored) parts.push(`${r.ignored} ${r.ignored === 1 ? 'file was' : 'files were'} skipped because ${r.ignored === 1 ? 'it isn’t a' : 'they aren’t'} supported audio ${r.ignored === 1 ? 'file' : 'files'}.`)
   if (!parts.length) return null
   return { kind: r.failed.length ? 'error' : 'warning', message: parts.join(' ') }
 }
@@ -138,7 +138,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (r.kind === 'go') return goTo(r.index, { newCycle: r.newCycle })
     if (r.kind === 'replay') return restartCurrent()
     if (r.reason === 'unavailable') {
-      set({ playing: false, notice: { kind: 'warning', message: 'Tidak ada lagu yang tersedia di antrean.' } })
+      set({ playing: false, notice: { kind: 'warning', message: 'None of the tracks in the queue are available.' } })
     } else {
       set({ playing: false }) // antrean kosong, atau antrean habis (Repeat Off)
     }
@@ -172,7 +172,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     try {
       set({ tracks: await getAllTracks() })
     } catch (e) {
-      set({ notice: { kind: 'error', message: `Library gagal dimuat: ${errorText(e)}. Coba muat ulang halaman.` } })
+      set({ notice: { kind: 'error', message: `Couldn't load your library: ${errorText(e)}. Try reloading the page.` } })
     }
   },
 
@@ -183,13 +183,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const result = await importFiles(files, (done, total) => set({ importing: { done, total } }))
       set({ notice: summarizeImport(result) })
     } catch (e) {
-      set({ notice: { kind: 'error', message: `Import gagal: ${errorText(e)}` } })
+      set({ notice: { kind: 'error', message: `Import failed: ${errorText(e)}` } })
     } finally {
       // Apa pun hasilnya: sinkronkan UI dengan isi database dan kembalikan status ke normal.
       try {
         set({ tracks: await getAllTracks() })
       } catch (e) {
-        set({ notice: { kind: 'error', message: `Daftar lagu gagal dimuat ulang: ${errorText(e)}. Muat ulang halaman.` } })
+        set({ notice: { kind: 'error', message: `Couldn't refresh your library: ${errorText(e)}. Reload the page.` } })
       }
       set({ importing: null })
       void refreshStorage()
@@ -204,7 +204,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       await deleteTrack(id)
       deleted = true
     } catch (e) {
-      set({ notice: { kind: 'error', message: `Lagu gagal dihapus: ${errorText(e)}` } })
+      set({ notice: { kind: 'error', message: `Couldn't remove the track: ${errorText(e)}` } })
     }
 
     if (deleted) {
@@ -222,14 +222,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
     try {
       set({ tracks: await getAllTracks() })
     } catch (e) {
-      set({ notice: { kind: 'error', message: `Daftar lagu gagal dimuat ulang: ${errorText(e)}. Muat ulang halaman.` } })
+      set({ notice: { kind: 'error', message: `Couldn't refresh your library: ${errorText(e)}. Reload the page.` } })
     }
   },
 
   play: (id) => {
     const { tracks } = get()
     if (!tracks.some((t) => t.id === id)) {
-      set({ notice: { kind: 'warning', message: 'Lagu ini sudah tidak tersedia.' } })
+      set({ notice: { kind: 'warning', message: 'This track is no longer available.' } })
       return
     }
     get().playList(
@@ -242,7 +242,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const available = availableIds(get().tracks)
     const list = ids.filter((id) => available.has(id))
     if (!list.length) {
-      set({ notice: { kind: 'warning', message: 'Tidak ada lagu yang bisa diputar.' } })
+      set({ notice: { kind: 'warning', message: 'There are no playable tracks.' } })
       return
     }
     const start = startId != null && list.includes(startId) ? list.indexOf(startId) : 0
@@ -282,7 +282,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (r.kind === 'restart') return restartCurrent()
     if (r.kind === 'go') return goTo(r.index, { historyLength: r.historyLength })
     if (r.reason === 'unavailable') {
-      set({ playing: false, notice: { kind: 'warning', message: 'Tidak ada lagu yang tersedia di antrean.' } })
+      set({ playing: false, notice: { kind: 'warning', message: 'None of the tracks in the queue are available.' } })
     }
   },
 
@@ -324,11 +324,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const target = s.tracks.find((t) => t.id === q.trackIds[r.index])
       set({ failedIds })
       goTo(r.index, { newCycle: r.newCycle })
-      set({ notice: { kind: 'error', message: `${message} Lanjut ke "${target?.title ?? 'lagu berikutnya'}".` } })
+      set({ notice: { kind: 'error', message: `${message} Skipping to "${target?.title ?? 'the next track'}".` } })
       return
     }
-    if (r.kind === 'stop' && r.reason === 'end') return stop(' Sudah di akhir antrean.')
-    return stop(q.trackIds.length > 1 ? ' Tidak ada lagu lain yang bisa diputar.' : '')
+    if (r.kind === 'stop' && r.reason === 'end') return stop(' That was the last track in the queue.')
+    return stop(q.trackIds.length > 1 ? ' No other tracks can be played.' : '')
   },
 
   /** Dipanggil saat audio benar-benar mulai berbunyi: rangkaian error dianggap selesai. */

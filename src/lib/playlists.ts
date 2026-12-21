@@ -16,7 +16,7 @@ export interface PlaylistWithTracks {
 
 function cleanName(name: string) {
   const n = typeof name === 'string' ? name.trim() : ''
-  if (!n) throw new Error('Nama playlist tidak boleh kosong.')
+  if (!n) throw new Error('Playlist name can’t be empty.')
   return n
 }
 
@@ -47,7 +47,7 @@ export async function updatePlaylist(id: string, patch: { name?: string; descrip
   if (!current) {
     tx.abort()
     await tx.done.catch(() => {})
-    throw new Error('Playlist tidak ditemukan.')
+    throw new Error('Playlist not found.')
   }
   const next: PlaylistRecord = {
     ...current,
@@ -93,7 +93,7 @@ export async function addTracksToPlaylist(id: string, trackIds: readonly string[
   if (!current) {
     tx.abort()
     await tx.done.catch(() => {})
-    throw new Error('Playlist tidak ditemukan.')
+    throw new Error('Playlist not found.')
   }
   const existing = idsOf(current)
   const present = new Set(existing)
@@ -123,7 +123,7 @@ export async function removeTrackFromPlaylist(id: string, trackId: string): Prom
   if (!current) {
     tx.abort()
     await tx.done.catch(() => {})
-    throw new Error('Playlist tidak ditemukan.')
+    throw new Error('Playlist not found.')
   }
   const before = idsOf(current)
   const after = before.filter((t) => t !== trackId)
@@ -142,7 +142,7 @@ export async function moveTrackInPlaylist(id: string, from: number, to: number):
   if (!current || !Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= ids.length || to >= ids.length) {
     tx.abort()
     await tx.done.catch(() => {})
-    throw new Error(current ? 'Posisi lagu tidak valid.' : 'Playlist tidak ditemukan.')
+    throw new Error(current ? 'Invalid track position.' : 'Playlist not found.')
   }
   const next = { ...current, trackIds: moveArrayItem(ids, from, to), updatedAt: Date.now() }
   await tx.store.put(next)
@@ -164,7 +164,7 @@ export async function setPlaylistOrder(id: string, orderedIds: readonly string[]
   if (!current || !sameMembers) {
     tx.abort()
     await tx.done.catch(() => {})
-    throw new Error(current ? 'Urutan baru harus berisi lagu yang sama persis dengan isi playlist.' : 'Playlist tidak ditemukan.')
+    throw new Error(current ? 'The new order must contain exactly the same tracks as the playlist.' : 'Playlist not found.')
   }
   const next = { ...current, trackIds: [...orderedIds], updatedAt: Date.now() }
   await tx.store.put(next)

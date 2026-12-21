@@ -7,7 +7,7 @@ export async function addFavorite(trackId: string): Promise<boolean> {
   if ((await tx.objectStore('tracks').getKey(trackId)) === undefined) {
     tx.abort()
     await tx.done.catch(() => {})
-    throw new Error('Lagu tidak ditemukan di library.')
+    throw new Error('Track not found in your library.')
   }
   const favorites = tx.objectStore('favorites')
   const exists = (await favorites.getKey(trackId)) !== undefined

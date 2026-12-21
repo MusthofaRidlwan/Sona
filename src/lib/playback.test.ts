@@ -422,13 +422,13 @@ describe('Lagu tidak tersedia atau gagal dimuat', () => {
     await h.fireError(4)
     expect(cur()).toBe('a') // urutan antrean, bukan 'c' (urutan library)
     expect(qCur()).toBe('a')
-    expect(player().notice?.message).toMatch(/tidak didukung/i)
+    expect(player().notice?.message).toMatch(/isn't supported/i)
 
     await h.fireError(3)
     expect(cur()).toBe('c')
     await h.fireError(4) // lagu terakhir pun gagal, Repeat Off
     expect(player().playing).toBe(false)
-    expect(player().notice?.message).toMatch(/akhir antrean|tidak ada lagu lain/i)
+    expect(player().notice?.message).toMatch(/last track|no other tracks/i)
     expect(h.play.mock.calls.length - plays).toBe(2) // a dan c dicoba tepat sekali masing-masing
   })
 
@@ -450,7 +450,7 @@ describe('Lagu tidak tersedia atau gagal dimuat', () => {
     for (let i = 0; i < 3; i++) await h.fireError(4)
     expect(player().playing).toBe(false)
     expect(h.play.mock.calls.length - plays).toBe(2)
-    expect(player().notice?.message).toMatch(/tidak ada lagu lain/i)
+    expect(player().notice?.message).toMatch(/no other tracks/i)
   })
 
   it('lagu berikutnya yang benar-benar berbunyi mengakhiri rangkaian error', async () => {

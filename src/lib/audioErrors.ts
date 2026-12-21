@@ -2,12 +2,12 @@
 export function describeMediaError(code: number | undefined, title: string) {
   switch (code) {
     case 2:
-      return `"${title}" gagal dibaca (masalah jaringan atau penyimpanan).`
+      return `"${title}" couldn't be read (a storage problem).`
     case 3:
-      return `"${title}" tidak bisa didekode. File mungkin rusak.`
+      return `"${title}" can't be decoded. The file may be corrupted.`
     case 4:
-      return `Format "${title}" tidak didukung oleh browser ini.`
+      return `The format of "${title}" isn't supported by this browser.`
     default:
-      return `"${title}" tidak bisa diputar.`
+      return `"${title}" can't be played.`
   }
 }

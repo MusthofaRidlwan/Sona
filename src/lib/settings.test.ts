@@ -36,7 +36,7 @@ describe('Settings persistence', () => {
   })
 
   it('nilai tidak valid ditolak saat menyimpan dan tidak menulis apa pun', async () => {
-    await expect(s.saveSettings({ theme: 'neon' as never })).rejects.toThrow(/tema/i)
+    await expect(s.saveSettings({ theme: 'neon' as never })).rejects.toThrow(/theme/i)
     await expect(s.saveSettings({ accentColor: 'merah' })).rejects.toThrow(/#rrggbb/)
     await expect(s.saveSettings({ playback: { repeat: 'x' as never } })).rejects.toThrow()
     expect(await s.loadSettings()).toEqual(s.DEFAULT_SETTINGS)

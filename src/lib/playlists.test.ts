@@ -20,7 +20,7 @@ describe('Playlist: CRUD', () => {
   it('membuat playlist (nama dirapikan) dan menolak nama kosong', async () => {
     const p = await pl.createPlaylist('  Santai  ', ' untuk sore ')
     expect(p).toMatchObject({ name: 'Santai', description: 'untuk sore', trackIds: [] })
-    await expect(pl.createPlaylist('   ')).rejects.toThrow(/tidak boleh kosong/i)
+    await expect(pl.createPlaylist('   ')).rejects.toThrow(/can’t be empty/i)
     expect(await pl.listPlaylists()).toHaveLength(1)
   })
 
@@ -30,7 +30,7 @@ describe('Playlist: CRUD', () => {
     expect(updated).toMatchObject({ name: 'Baru', description: 'ket', id: p.id })
     await expect(pl.updatePlaylist(p.id, { name: '' })).rejects.toThrow()
     expect((await pl.getPlaylist(p.id))!.name).toBe('Baru') // gagal validasi: tidak berubah
-    await expect(pl.updatePlaylist('nope', { name: 'x' })).rejects.toThrow(/tidak ditemukan/i)
+    await expect(pl.updatePlaylist('nope', { name: 'x' })).rejects.toThrow(/not found/i)
   })
 
   it('menghapus playlist tidak menghapus lagu atau file audio', async () => {
@@ -93,7 +93,7 @@ describe('Playlist: isi dan urutan lagu', () => {
     expect(await ids(p.id)).toEqual(['b', 'c', 'a', 'd'])
     await pl.moveTrackInPlaylist(p.id, 3, 0)
     expect(await ids(p.id)).toEqual(['d', 'b', 'c', 'a'])
-    await expect(pl.moveTrackInPlaylist(p.id, 0, 9)).rejects.toThrow(/tidak valid/i)
+    await expect(pl.moveTrackInPlaylist(p.id, 0, 9)).rejects.toThrow(/invalid/i)
     await expect(pl.moveTrackInPlaylist(p.id, -1, 1)).rejects.toThrow()
     expect(await ids(p.id)).toEqual(['d', 'b', 'c', 'a'])
   })

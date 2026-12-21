@@ -41,7 +41,7 @@ describe('Favorites', () => {
   })
 
   it('menolak memfavoritkan lagu yang tidak ada dan tidak menyisakan catatan', async () => {
-    await expect(fav.addFavorite('tidak-ada')).rejects.toThrow(/tidak ditemukan/i)
+    await expect(fav.addFavorite('tidak-ada')).rejects.toThrow(/not found/i)
     expect(await (await db.getDb()).count('favorites')).toBe(0)
   })
 
