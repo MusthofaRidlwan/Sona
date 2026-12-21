@@ -13,7 +13,7 @@ onDbBlocked(() =>
   usePlayer.setState({
     notice: {
       kind: 'warning',
-      message: 'Pembaruan database tertunda karena aplikasi masih terbuka di tab lain. Tutup tab itu, lalu muat ulang halaman ini.',
+      message: 'A database update is waiting because Sona is still open in another tab. Close that tab, then reload this page.',
     },
   }),
 )

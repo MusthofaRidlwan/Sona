@@ -137,7 +137,7 @@ describe('hapus lagu (B2)', () => {
     expect(s.playing).toBe(true)
     expect(s.tracks.map((t) => t.id).sort()).toEqual(['a', 'b']) // lagu masih ada di library
     expect(s.notice?.kind).toBe('error')
-    expect(s.notice?.message).toMatch(/gagal dihapus/i)
+    expect(s.notice?.message).toMatch(/couldn't remove/i)
   })
 
   it('penghapusan lagu non-aktif yang gagal juga tidak mengganggu pemutaran', async () => {
@@ -209,7 +209,7 @@ describe('error audio (B7)', () => {
     expect(s.failedIds).toEqual(['a'])
     expect(s.notice?.kind).toBe('error')
     expect(s.notice?.message).toContain('Rusak')
-    expect(s.notice?.message).toMatch(/rusak/i)
+    expect(s.notice?.message).toMatch(/corrupted/i)
     expect(s.notice?.message).toContain('Bagus')
 
     // Lagu berikutnya benar-benar berbunyi: rangkaian error dianggap selesai.
@@ -230,7 +230,7 @@ describe('error audio (B7)', () => {
     })
     const s = usePlayer.getState()
     expect(s.playing).toBe(false)
-    expect(s.notice?.message).toMatch(/tidak didukung/i)
+    expect(s.notice?.message).toMatch(/isn't supported/i)
   })
 
   it('semua lagu rusak: berhenti setelah mencoba tiap lagu sekali, tanpa retry tanpa akhir', async () => {
@@ -243,7 +243,7 @@ describe('error audio (B7)', () => {
 
     const s = usePlayer.getState()
     expect(s.playing).toBe(false)
-    expect(s.notice?.message).toMatch(/Tidak ada lagu lain/)
+    expect(s.notice?.message).toMatch(/No other tracks/)
     expect(playMock.mock.calls.length).toBe(3) // a, b, c masing-masing satu kali
   })
 

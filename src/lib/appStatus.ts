@@ -74,20 +74,20 @@ export function storageWarning(info: StorageInfo | null): StorageWarning | null 
   if (!info.supported) {
     return {
       kind: 'unsupported',
-      message: 'Browser ini tidak menyediakan info penyimpanan, jadi kapasitas tidak bisa dipantau. Simpan cadangan file musikmu di tempat lain.',
+      message: 'This browser doesn’t report storage information, so capacity can’t be monitored. Keep a backup of your music files elsewhere.',
     }
   }
   if (info.usage != null && info.quota && info.usage / info.quota >= NEAR_FULL_RATIO) {
     const pct = Math.round((info.usage / info.quota) * 100)
     return {
       kind: 'near-full',
-      message: `Penyimpanan aplikasi hampir penuh (${pct}%: ${formatBytes(info.usage)} dari ${formatBytes(info.quota)}). Hapus beberapa lagu atau kosongkan ruang di perangkat sebelum menambah lagu.`,
+      message: `Device storage is running low (${pct}%: ${formatBytes(info.usage)} of ${formatBytes(info.quota)}). Free up space before importing large lossless files.`,
     }
   }
   if (info.persisted === false) {
     return {
       kind: 'not-persisted',
-      message: 'Browser belum menjamin penyimpanan permanen. Library bisa dihapus otomatis saat ruang perangkat menipis. Memasang aplikasi ke layar utama biasanya membantu.',
+      message: 'The browser doesn’t guarantee permanent storage. Your library may be cleared if the device runs low on space. Installing the app to your home screen usually helps.',
     }
   }
   return null

@@ -45,11 +45,11 @@ export function normalizeSettings(raw: { theme?: unknown; accentColor?: unknown;
 
 /** Tolak nilai tidak valid pada penulisan (pembacaan tetap toleran lewat normalizeSettings). */
 function validatePatch(patch: SettingsPatch) {
-  if (patch.theme !== undefined && !THEMES.includes(patch.theme)) throw new Error('Pilihan tema tidak valid.')
-  if (patch.accentColor != null && !HEX.test(patch.accentColor)) throw new Error('Warna aksen harus berformat #rrggbb.')
+  if (patch.theme !== undefined && !THEMES.includes(patch.theme)) throw new Error('Invalid theme.')
+  if (patch.accentColor != null && !HEX.test(patch.accentColor)) throw new Error('Accent color must use the #rrggbb format.')
   const pb = patch.playback
-  if (pb?.shuffle !== undefined && typeof pb.shuffle !== 'boolean') throw new Error('Pengaturan shuffle tidak valid.')
-  if (pb?.repeat !== undefined && !REPEATS.includes(pb.repeat)) throw new Error('Pengaturan repeat tidak valid.')
+  if (pb?.shuffle !== undefined && typeof pb.shuffle !== 'boolean') throw new Error('Invalid shuffle setting.')
+  if (pb?.repeat !== undefined && !REPEATS.includes(pb.repeat)) throw new Error('Invalid repeat setting.')
 }
 
 export async function loadSettings(): Promise<Settings> {

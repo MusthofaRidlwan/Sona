@@ -44,8 +44,8 @@ describe('import (B1)', () => {
     expect(s.importing).toBeNull()
     expect(s.tracks).toHaveLength(1)
     expect(s.notice?.kind).toBe('error')
-    expect(s.notice?.message).toMatch(/penuh/i)
-    expect(s.notice?.message).toMatch(/1 lagu tersimpan, 2 belum tersimpan/)
+    expect(s.notice?.message).toMatch(/full/i)
+    expect(s.notice?.message).toMatch(/1 saved, 2 not saved/)
     expect(memoryDb.putCount()).toBe(2) // file ke-3 tidak dicoba lagi
   })
 
@@ -72,6 +72,6 @@ describe('import (B1)', () => {
     await usePlayer.getState().add([audioFile('a.mp3'), new File(['x'], 'catatan.txt', { type: 'text/plain' })])
     const s = usePlayer.getState()
     expect(s.tracks).toHaveLength(1)
-    expect(s.notice?.message).toMatch(/1 file dilewati/)
+    expect(s.notice?.message).toMatch(/1 file was skipped/)
   })
 })

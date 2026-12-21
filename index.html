@@ -5,8 +5,22 @@
     <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#e6ece8" />
-    <title>Musik-ku</title>
+    <meta name="theme-color" content="#F5F2EC" />
+    <title>Sona</title>
+    <script>
+      // Terapkan tema tersimpan sebelum render pertama (cache dari src/lib/theme.ts) agar tidak berkedip.
+      try {
+        var c = JSON.parse(localStorage.getItem('sona.theme') || 'null');
+        var d = document.documentElement;
+        var t = c && c.theme;
+        if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+        var dark = t === 'dark' || ((!t || t === 'system') && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        var v = c && (dark ? c.dark : c.light);
+        if (v) for (var k in v) d.style.setProperty(k, v[k]);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', dark ? '#191A18' : '#F5F2EC');
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
